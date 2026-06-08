@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🐊 Крокодил</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --green: #2ecc71; --dark-green: #27ae60;
+    --red: #e74c3c; --bg: #1a1a2e;
+    --card: #16213e; --card2: #0f3460;
+    --text: #eee; --muted: #888;
+  }
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; display: flex;
+    align-items: center; justify-content: center; padding: 16px;
+  }
+  .screen { display: none; width: 100%; max-width: 420px; }
+  .screen.active { display: flex; flex-direction: column; gap: 18px; }
+
+  h1 { font-size: 2.8rem; text-align: center; }
+  .subtitle { text-align: center; color: var(--muted); font-size: .95rem; }
+
+  .card { background: var(--card); border-radius: 16px; padding: 20px; }
+  .card h3 { margin-bottom: 12px; font-size: 1rem; color: var(--green); }
+
+  .btn {
+    display: block; width: 100%; padding: 15px;
+    border: none; border-radius: 12px; font-size: 1.1rem;
+    font-weight: 700; cursor: pointer; transition: transform .1s, filter .15s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn-primary { background: var(--green); color: #fff; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-danger   { background: var(--red);   color: #fff; }
+  .btn-danger:hover   { filter: brightness(1.1); }
+  .btn-ghost    { background: var(--card2); color: var(--text); }
+  .btn-ghost:hover    { filter: brightness(1.2); }
+  .btn-row { display: flex; gap: 12px; }
+  .btn-row .btn { flex: 1; }
+
+  .setting-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid #ffffff10;
+  }
+  .setting-row:last-child { border-bottom: none; }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper button {
+    width: 34px; height: 34px; border-radius: 8px; border: none;
+    background: var(--card2); color: var(--text); font-size: 1.2rem; cursor: pointer;
+  }
+  .stepper button:hover { background: var(--green); }
+  .stepper span { font-weight: 700; min-width: 28px; text-align: center; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip {
+    padding: 7px 13px; border-radius: 20px; background: var(--card2);
+    font-size: .82rem; cursor: pointer; border: 2px solid transparent;
+  }
+  .chip.active { background: var(--green); color: #fff; border-color: var(--dark-green); }
+
+  /* Word card */
+  .word-card {
+    border-radius: 20px; padding: 48px 24px; text-align: center;
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 12px; cursor: pointer;
+    transition: background .2s, border .2s;
+    min-height: 200px; user-select: none;
+  }
+  .word-card.hidden { background: var(--card2); border: 2px solid transparent; }
+  .word-card.shown  { background: #0a2440; border: 2px solid var(--green); }
+
+  .word-card .cat { font-size: .78rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); }
+  .word-card .word { font-size: 2.4rem; font-weight: 900; }
+  .word-card .hint { color: var(--muted); font-size: .9rem; }
+
+  /* Session stats bar */
+  .stats-bar {
+    display: flex; gap: 10px; justify-content: center;
+  }
+  .stat-chip {
+    flex: 1; text-align: center; padding: 10px;
+    background: var(--card); border-radius: 12px; font-size: .9rem;
+  }
+  .stat-chip .num { font-size: 1.8rem; font-weight: 900; display: block; }
+  .stat-chip .ok  { color: var(--green); }
+  .stat-chip .no  { color: var(--red); }
+
+  /* History */
+  .history { max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+  .hist-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 12px; background: var(--card2); border-radius: 8px; font-size: .88rem;
+  }
+  .hist-row .hcat { color: var(--muted); font-size: .75rem; }
+
+  @keyframes pop { 0%{transform:scale(.8);opacity:0} 70%{transform:scale(1.04)} 100%{transform:scale(1);opacity:1} }
+  .pop { animation: pop .22s ease forwards; }
+</style>
+</head>
+<body>
+
+<!-- SETUP -->
+<div id="setup-screen" class="screen active">
+  <div style="text-align:center">
+    <div style="font-size:5rem">🐊</div>
+    <h1>Крокодил</h1>
+    <p class="subtitle">По черзі підходьте і показуйте слова!</p>
+  </div>
+
+  <div class="card">
+    <h3>📂 Категорії (<span id="cat-count">0</span> слів)</h3>
+    <div class="chips" id="cat-chips"></div>
+  </div>
+
+  <button class="btn btn-primary" onclick="startGame()">Почати гру!</button>
+</div>
+
+<!-- GAME -->
+<div id="game-screen" class="screen">
+
+  <div class="stats-bar">
+    <div class="stat-chip">
+      <span class="num ok" id="cnt-ok">0</span>✅ Вгадали
+    </div>
+    <div class="stat-chip">
+      <span class="num no" id="cnt-no">0</span>❌ Не вгадали
+    </div>
+  </div>
+
+  <div class="word-card hidden pop" id="word-card" onclick="revealWord()">
+    <div class="cat" id="word-cat"></div>
+    <div class="word" id="word-text">❓</div>
+    <div class="hint" id="word-hint">Натисніть, щоб показати слово</div>
+  </div>
+
+  <div id="action-btns" style="display:none">
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="mark(true)">✅ Вгадали!</button>
+      <button class="btn btn-danger"  onclick="mark(false)">❌ Не вгадали</button>
+    </div>
+  </div>
+
+  <div style="display:flex;gap:10px">
+    <button class="btn btn-ghost" style="font-size:.85rem;padding:10px" onclick="showHistory()">📋 Історія</button>
+    <button class="btn btn-ghost" style="font-size:.85rem;padding:10px" onclick="goSetup()">⚙️ Вийти</button>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div id="history-screen" class="screen">
+  <div style="display:flex;align-items:center;gap:12px">
+    <button class="btn btn-ghost" style="width:auto;padding:10px 16px;font-size:.9rem" onclick="backToGame()">← Назад</button>
+    <h2 style="flex:1;text-align:left;font-size:1.2rem">Зіграні слова</h2>
+  </div>
+  <div class="stats-bar">
+    <div class="stat-chip"><span class="num ok" id="h-ok">0</span>✅</div>
+    <div class="stat-chip"><span class="num no" id="h-no">0</span>❌</div>
+  </div>
+  <div class="card">
+    <div class="history" id="history-list"></div>
+  </div>
+  <div class="btn-row">
+    <button class="btn btn-ghost"    onclick="resetStats()">🔄 Скинути статистику</button>
+    <button class="btn btn-primary"  onclick="backToGame()">Грати далі</button>
+  </div>
+</div>
+
+<script>
+const WORDS = {
+  "🐾 Тварини": [
+    "слон","жираф","пінгвін","акула","горила","павук","кенгуру","черепаха","крокодил","метелик",
+    "тигр","лисиця","ведмідь","заєць","їжак","дельфін","осьминіг","зебра","лев","папуга",
+    "кіт","собака","миша","змія","орел","страус","мавпа","вовк","коза","корова",
+    "кінь","свиня","курка","качка","гусак","індик","кріль","хом'як","морська свинка","черв'як",
+    "равлик","жаба","ящірка","кажан","бобер","видра","норка","рись","леопард","гепард",
+    "носоріг","бегемот","верблюд","лама","альпака","як","бізон","зубр","буйвол","газель",
+    "антилопа","гієна","шакал","дикобраз","броненосець","ленивець","тукан","фламінго","пелікан","лелека",
+    "журавель","сова","ворона","горобець","ластівка","стриж","шпак","зозуля","дятел","соловей",
+    "карп","щука","сом","окунь","форель","лосось","тунець","скат","медуза","краб",
+    "омар","кальмар","морж","тюлень","кит","косатка","нарвал","морський коник","морська зірка","мідія"
+  ],
+  "🍕 Їжа": [
+    "піца","суші","бутерброд","морозиво","млинець","шашлик","борщ","вареник","чізбургер","шоколад",
+    "кавун","банан","ананас","полуниця","гриб","спагеті","омлет","пиріг","йогурт","чіпси",
+    "суп","котлета","бублик","лаваш","тост","авокадо","брокколі","цибуля","часник","перець",
+    "помідор","огірок","морква","картопля","буряк","капуста","кукурудза","горох","квасоля","гарбуз",
+    "яблуко","груша","слива","черешня","вишня","персик","абрикос","апельсин","лимон","мандарин",
+    "виноград","ківі","манго","папайя","інжир","фінік","горіх","мигдаль","кеш'ю","фундук",
+    "фісташка","арахіс","мед","варення","масло","сметана","кефір","сир","яйце","бекон",
+    "ковбаса","сосиска","паштет","торт","тістечко","пончик","вафля","крекер","печиво","мармелад",
+    "карамель","халва","каша","рис","гречка","макарони","лазанья","рамен","хумус","тако",
+    "карі","паела","крем-суп","салат","окрошка","холодець","сало","шпик","тушонка","консерви"
+  ],
+  "⚽ Спорт": [
+    "футбол","плавання","бокс","йога","скейтборд","гімнастика","серфінг","шахи","теніс","баскетбол",
+    "велоспорт","важка атлетика","лижі","волейбол","карате","бадмінтон","гольф","хокей","регбі","крикет",
+    "бейсбол","американський футбол","фехтування","боротьба","дзюдо","тхеквондо","айкідо","кунг-фу","кікбоксинг","MMA",
+    "стрибки з парашутом","роупджампінг","скелолазіння","кайтсерфінг","вейкборд","паркур","пінг-понг","більярд","дартс","боулінг",
+    "керлінг","санний спорт","бобслей","біатлон","тріатлон","марафон","спринт","метання списа","метання диска","стрибок у висоту",
+    "стрибок у довжину","водне поло","синхронне плавання","художня гімнастика","акробатика","брейкданс","капоейра","сумо","армрестлінг","шашки"
+  ],
+  "🎬 Кіно і серіали": [
+    "Титанік","Матриця","Гравітація","Зоряні війни","Гаррі Поттер","Король Лев","Шерлок Холмс","Людина-павук","Джокер","Чорна пантера",
+    "Аватар","Інтерстеллар","Ла-Ла Ленд","Гра престолів","Відьмак","Гладіатор","Бійцівський клуб","Форрест Гамп","Психо","Хрещений батько",
+    "Чужий","Термінатор","Назад у майбутнє","Список Шиндлера","Втеча з Шоушенка","Темний лицар","Месники","Залізна людина","Тор","Халк",
+    "Доктор Стрендж","Вартові Галактики","Ходячі мерці","Секретні матеріали","Друзі","Офіс","Гострі козирки","Паперовий будинок","Нарко","Мандалорець",
+    "Справжній детектив","Чорне дзеркало","Ванда-Віжн","Локі","Сокіл і Зимовий солдат","Отряд самоубийц","Дедпул","Логан","Леон","Великий Лебовські"
+  ],
+  "💼 Професії": [
+    "лікар","пілот","кухар","вчитель","пожежник","поліцейський","астронавт","перукар","архітектор","фотограф",
+    "програміст","детектив","дресирувальник","диригент","суддя","будівельник","стоматолог","ветеринар","фармацевт","хірург",
+    "психолог","бухгалтер","юрист","нотаріус","маклер","дипломат","журналіст","редактор","дизайнер","аніматор",
+    "актор","режисер","сценарист","продюсер","монтажер","оператор","звукорежисер","хореограф","балерина","циркач",
+    "фокусник","жонглер","клоун","письменник","поет","перекладач","бібліотекар","музикант","диджей","бармен",
+    "офіціант","сомельє","флорист","садівник","фермер","рибалка","мисливець","геолог","метеоролог","океанолог",
+    "еколог","біолог","хімік","фізик","математик","астроном","антрополог","археолог","реставратор","таксидерміст"
+  ],
+  "🏃 Дії": [
+    "стрибати","плавати","малювати","їсти","спати","читати","танцювати","бігти","кидати","ловити",
+    "ховатися","писати","копати","їхати на велосипеді","фотографувати","аплодувати","нюхати","дивуватися","сміятися","плакати",
+    "співати","грати на гітарі","готувати","прибирати","прати","гладити","шити","в'язати","ліпити","різати",
+    "пиляти","молотити","фарбувати","ремонтувати","будувати","саджати","поливати","збирати урожай","доїти","годувати",
+    "купати","голитися","чистити зуби","розчісуватися","одягатися","пакувати","відкривати","штовхати","тягнути","нести",
+    "лазити","повзати","перестрибувати","кататися","летіти","пірнати","зупинятися","оглядатися","вказувати","рахувати",
+    "обіймати","цілувати","вітатися","прощатися","оплескувати","кричати","шептати","позіхати","чхати","кашляти"
+  ],
+  "📦 Предмети": [
+    "парасолька","гітара","телескоп","мікроскоп","компас","якір","ліхтар","будильник","термос","бінокль",
+    "рюкзак","скрипка","барабан","сокира","лопата","перо","ключ","замок","дзеркало","телефон",
+    "ноутбук","планшет","навушники","мікрофон","камера","принтер","проєктор","пульт","підзорна труба","мегафон",
+    "рація","годинник","пісочний годинник","калькулятор","термометр","барометр","лупа","скальпель","пінцет","шприц",
+    "стетоскоп","бинт","гіпс","молоток","цвях","відвертка","плоскогубці","рулетка","дриль","зубило",
+    "відро","лійка","граблі","коса","серп","мотика","вила","вудка","гарпун","сітка",
+    "свічка","вимикач","розетка","лампочка","батарейка","дверний дзвінок","поштова скринька","парасоля","тростина","сонцезахисні окуляри"
+  ],
+  "🏙️ Місця": [
+    "острів","замок","маяк","печера","ринок","стадіон","зоопарк","бібліотека","цирк","вулкан",
+    "космос","джунглі","пустеля","фортеця","аеропорт","вокзал","порт","монастир","храм","мечеть",
+    "собор","кладовище","парк","сад","оранжерея","ботанічний сад","музей","галерея","театр","кінотеатр",
+    "концертний зал","планетарій","аквапарк","луна-парк","готель","хостел","курорт","санаторій","кемпінг","яхта",
+    "круїзний лайнер","метро","трамвай","канатна дорога","фунікулер","нафтова платформа","льодохід","підводний човен","мисливська хижина","вежа",
+    "маяк","дамба","плотина","міст","тунель","підземний хід","лабораторія","обсерваторія","університет","школа"
+  ],
+  "🎭 Казки і персонажі": [
+    "Попелюшка","Білосніжка","Русалонька","Дюймовочка","Буратіно","Колобок","Снігова королева","Аліса","Карлсон","Чебурашка",
+    "Мауглі","Тарзан","Робінзон Крузо","Гулівер","Барон Мюнхгаузен","Дон Кіхот","Шрек","Кіт у чоботях","Червона Шапочка","Три поросята",
+    "Рапунцель","Спляча красуня","Красуня і Чудовисько","Аладін","Мулан","Покахонтас","Симба","Тімон","Пумба","Шер-Хан",
+    "Балу","Багіра","Кінг Конг","Дракула","Франкенштейн","Мумія","Зомбі","Відьма","Чарівник","Дракон",
+    "Гноме","Тролль","Ельф","Дворф","Русалка","Леший","Водяний","Кікімора","Домовик","Баба-Яга"
+  ],
+  "🚗 Транспорт": [
+    "автобус","тролейбус","трамвай","метро","поїзд","літак","вертоліт","корабель","яхта","катер",
+    "підводний човен","ракета","космічний шатл","мотоцикл","скутер","велосипед","самокат","гіроскутер","сегвей","квадроцикл",
+    "трактор","комбайн","екскаватор","бульдозер","кран","навантажувач","вантажівка","фура","цистерна","сміттєвоз",
+    "пожежна машина","швидка допомога","поліцейська машина","броньовик","танк","джип","лімузин","кабріолет","пікап","мінівен",
+    "гондола","каное","байдарка","рятувальний плот","дирижабль","повітряна куля","дельтаплан","планер","параплан","мотоплан"
+  ],
+  "🌿 Природа": [
+    "гора","ріка","озеро","море","ліс","поле","луг","болото","водоспад","скеля",
+    "пагорб","долина","каньйон","рівнина","степ","тундра","тайга","савана","оазис","вулкан",
+    "гейзер","фонтан","джерело","струмок","затока","протока","мис","блискавка","грім","веселка",
+    "туман","роса","іній","лавина","повінь","посуха","цунамі","дуб","береза","сосна",
+    "ялина","клен","тополя","верба","акація","каштан","ромашка","соняшник","троянда","лілія",
+    "тюльпан","нарцис","орхідея","кактус","папороть","мох","бамбук","секвойя","баобаб","мангр"
+  ],
+  "🎵 Музика": [
+    "гітара","піаніно","скрипка","барабан","флейта","труба","саксофон","акордеон","балалайка","кобза",
+    "бандура","арфа","мандоліна","укулеле","контрабас","віолончель","гобой","кларнет","фагот","тромбон",
+    "туба","орган","синтезатор","електрогітара","бас-гітара","ударна установка","маракаси","кастаньєти","бонго","там-там",
+    "рок","джаз","блюз","класика","поп","реп","хіп-хоп","регі","соул","фанк",
+    "диско","техно","хаус","металл","панк","кантрі","фолк","опера","мюзикл","оперета"
+  ],
+  "🏠 Дім і побут": [
+    "холодильник","пральна машина","посудомийна машина","мікрохвильовка","тостер","блендер","кавоварка","чайник","пилосос","праска",
+    "ліжко","диван","крісло","стіл","стілець","шафа","комод","тумбочка","килим","штори",
+    "жалюзі","балкон","тераса","гараж","підвал","горище","комора","ванна","душ","туалет",
+    "раковина","кран","рушник","мило","шампунь","зубна щітка","каструля","сковорідка","тарілка","чашка",
+    "склянка","виделка","ніж","ложка","дошка","друшляк","свічка","вимикач","розетка","лампочка"
+  ],
+  "💡 Технології": [
+    "робот","дрон","комп'ютер","смартфон","планшет","розумний годинник","VR-окуляри","3D-принтер","сонячна панель","електромобіль",
+    "штучний інтелект","чатбот","блокчейн","хмарне сховище","стрімінг","подкаст","відеоконференція","електронна книга","GPS-навігатор","смарт-динамік",
+    "сканер відбитка","QR-код","криптовалюта","голограма","лазер","мікрочіп","нанотехнології","квантовий комп'ютер","розумний будинок","безпілотний автомобіль"
+  ],
+};
+
+const CATEGORIES = Object.keys(WORDS);
+let activeCats = new Set(CATEGORIES);
+let deck = [], deckPos = 0;
+let statOk = 0, statNo = 0;
+let history = [];   // {word, cat, guessed}
+let wordRevealed = false;
+let currentCard = null;
+
+function $(id){ return document.getElementById(id); }
+function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); $(id).classList.add('active'); }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+
+function buildDeck(){
+  let pool=[];
+  activeCats.forEach(c=>WORDS[c].forEach(w=>pool.push({word:w,cat:c})));
+  return shuffle(pool);
+}
+function nextCard(){
+  if(deckPos>=deck.length){ deck=buildDeck(); deckPos=0; }
+  return deck[deckPos++];
+}
+function countWords(){
+  let n=0; activeCats.forEach(c=>n+=WORDS[c].length); return n;
+}
+
+/* CATEGORIES */
+function renderCats(){
+  const wrap=$('cat-chips'); wrap.innerHTML='';
+  CATEGORIES.forEach(c=>{
+    const el=document.createElement('div');
+    el.className='chip'+(activeCats.has(c)?' active':'');
+    el.textContent=c;
+    el.onclick=()=>{
+      if(activeCats.has(c)){ if(activeCats.size===1)return; activeCats.delete(c); el.classList.remove('active'); }
+      else { activeCats.add(c); el.classList.add('active'); }
+      $('cat-count').textContent=countWords();
+    };
+    wrap.appendChild(el);
+  });
+  $('cat-count').textContent=countWords();
+}
+
+/* GAME */
+function startGame(){
+  deck=buildDeck(); deckPos=0;
+  statOk=0; statNo=0; history=[];
+  loadNextWord();
+  show('game-screen');
+}
+
+function loadNextWord(){
+  wordRevealed=false;
+  currentCard=nextCard();
+  $('word-cat').textContent=currentCard.cat;
+  $('word-text').textContent='❓';
+  $('word-hint').style.display='block';
+  const wc=$('word-card');
+  wc.className='word-card hidden pop';
+  wc.onclick=revealWord;
+  $('action-btns').style.display='none';
+  updateStats();
+}
+
+function revealWord(){
+  if(wordRevealed) return;
+  wordRevealed=true;
+  $('word-text').textContent=currentCard.word;
+  $('word-hint').style.display='none';
+  const wc=$('word-card');
+  wc.className='word-card shown pop';
+  wc.onclick=null;
+  $('action-btns').style.display='block';
+}
+
+function mark(guessed){
+  if(guessed) statOk++; else statNo++;
+  history.push({...currentCard, guessed});
+
+  const wc=$('word-card');
+  wc.style.background=guessed?'#1a4a2a':'#4a1a1a';
+  setTimeout(()=>{ wc.style.background=''; loadNextWord(); }, 200);
+}
+
+function updateStats(){
+  $('cnt-ok').textContent=statOk;
+  $('cnt-no').textContent=statNo;
+}
+
+function showHistory(){
+  $('h-ok').textContent=statOk;
+  $('h-no').textContent=statNo;
+  const list=$('history-list');
+  if(history.length===0){
+    list.innerHTML='<div style="color:var(--muted);text-align:center;padding:20px">Ще не зіграно жодного слова</div>';
+  } else {
+    list.innerHTML=[...history].reverse().map(h=>`
+      <div class="hist-row">
+        <div>
+          <div>${h.word}</div>
+          <div class="hcat">${h.cat}</div>
+        </div>
+        <div>${h.guessed?'✅':'❌'}</div>
+      </div>`).join('');
+  }
+  show('history-screen');
+}
+
+function backToGame(){ show('game-screen'); }
+
+function resetStats(){
+  statOk=0; statNo=0; history=[];
+  updateStats();
+  backToGame();
+  loadNextWord();
+}
+
+function goSetup(){ show('setup-screen'); }
+
+renderCats();
+</script>
+</body>
+</html>
